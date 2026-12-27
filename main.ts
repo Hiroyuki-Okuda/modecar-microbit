@@ -53,6 +53,11 @@ namespace modecar {
     let expected = 0
     let started = false
     let lastScan = 0
+    const rateWindowSize = 8
+    let turnIntervals: number[] = []
+    let nextInterval = 0
+    let intervalTotal = 0
+    let scanStreaming = false
     const rangeMax = 12000
     let binCount = 16
     let binWidth = 22.5
@@ -79,6 +84,8 @@ namespace modecar {
         }
     }
     function finishScan() {
+        let now = input.runningTime()
+        let hasPrevious = saved > 0
         for (let i = 0; i < binCount; i++) {
             let index = row * binCount + i
             hits[index] = counts[i] > 0
@@ -98,7 +105,18 @@ namespace modecar {
                 valid[i] = valid[i] || hits[index]
             }
         }
-        lastScan = input.runningTime()
+        if (hasPrevious) {
+            let elapsed = now - lastScan
+            if (elapsed > 0 && elapsed <= 500) {
+                if (turnIntervals.length == rateWindowSize) {
+                    intervalTotal -= turnIntervals[nextInterval]
+                }
+                turnIntervals[nextInterval] = elapsed
+                intervalTotal += elapsed
+                nextInterval = (nextInterval + 1) % rateWindowSize
+            }
+        }
+        lastScan = now
     }
     function neutral() {
         pins.servoSetPulse(steer, 1500)
@@ -118,6 +136,10 @@ namespace modecar {
             saved = 0
             row = 0
             started = false
+            lastScan = 0
+            turnIntervals = []
+            nextInterval = 0
+            intervalTotal = 0
         }
         if (packet[2] & 1) {
             if (started) finishScan()
@@ -255,8 +277,9 @@ namespace modecar {
         serial.setRxBufferSize(200)
         confirmedScanRate = configureRate(scanRate)
         sendCommand(0x60)
+        scanStreaming = true
         control.inBackground(function () {
-            while (true) {
+            while (scanStreaming) {
                 let data = serial.readBuffer(0)
                 for (let i = 0; i < data.length; i++) accept(data[i])
                 basic.pause(1)
@@ -267,6 +290,28 @@ namespace modecar {
     //% blockId=modecar_confirmed_scan_rate block="LiDARの確認済み設定周波数 Hz"
     export function configuredScanRate(): number {
         return confirmedScanRate
+    }
+
+    /** 受信した周回マーカーの間隔から計算したHz。未計測・通信断は0。 */
+    //% blockId=modecar_measured_scan_rate block="LiDARの実測スキャン周波数 Hz" weight=88
+    export function measuredScanRate(): number {
+        if (!scanStreaming || !scanFresh() || intervalTotal <= 0) return 0
+        return Math.round(10000 * turnIntervals.length / intervalTotal) / 10
+    }
+
+    /** 測定値を保存してスキャンを停止し、USBコンソールに1回出力する。再開はリセット。 */
+    //% blockId=modecar_stop_and_report_rate block="LiDARを停止して実測周波数をUSBに出力" weight=65
+    export function stopAndReportScanRate() {
+        if (!scanStreaming) return
+        let measured = measuredScanRate()
+        scanStreaming = false
+        saved = 0
+        lastScan = 0
+        if (outputReady) neutral()
+        sendCommand(0x65)
+        serial.redirectToUSB()
+        serial.writeValue("lidar_measured_hz", measured)
+        serial.writeValue("lidar_configured_hz", confirmedScanRate)
     }
 
     function validBinNumber(bin: number): boolean {

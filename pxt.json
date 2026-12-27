@@ -1,6 +1,6 @@
 {
   "name": "modecar-microbit",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "YDLIDAR T-mini Plus and two RC outputs",
   "dependencies": {
     "core": "*"
