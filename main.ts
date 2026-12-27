@@ -74,7 +74,7 @@ namespace modecar {
         }
     }
     /** Start lidar on UART pins. 0 degrees must face forward. */
-    //% block="LiDAR開始 TX %tx RX %rx 正面角度 %front"
+    //% blockId=modecar_start block="LiDAR開始 TX %tx RX %rx 正面角度 %front"
     //% front.defl=0
     export function start(tx: SerialPin, rx: SerialPin, front: number) {
         if (receiverRunning) return
@@ -97,14 +97,25 @@ namespace modecar {
         })
     }
     /** Minimum distance in mm for bin -7..8, zero if invalid or stale. Positive is clockwise. */
-    //% block="LiDAR 区画 %bin の距離 mm"
+    //% blockId=modecar_distance block="LiDAR 区画 %bin の距離 mm"
     //% bin.min=-7 bin.max=8 bin.defl=0
     export function distance(bin: number): number {
         if (bin < -7 || bin > 8 || !lastScan || input.runningTime() - lastScan > 500) return 0
         return current[(bin + 16) % 16]
     }
+    /** True when a scan was received recently. */
+    //% blockId=modecar_scan_fresh block="LiDARの周回データは新しい"
+    export function scanFresh(): boolean {
+        return lastScan > 0 && input.runningTime() - lastScan <= 500
+    }
+    /** True when a bin has a valid measurement. */
+    //% blockId=modecar_bin_valid block="LiDAR 区画 %bin の距離は有効"
+    //% bin.min=-7 bin.max=8 bin.defl=0
+    export function binValid(bin: number): boolean {
+        return distance(bin) > 0
+    }
     /** Configure two RC outputs and start neutral. */
-    //% block="RC出力 ステアリング %steering スロットル %motor"
+    //% blockId=modecar_setup_rc block="RC出力 ステアリング %steering スロットル %motor"
     export function setupRC(steering: AnalogPin, motor: AnalogPin) {
         if (outputReady) neutral()
         steer = steering; throttle = motor; outputReady = true
@@ -119,7 +130,7 @@ namespace modecar {
         })
     }
     /** Set servo pulses in microseconds; refresh at least every 250 ms. */
-    //% block="RC出力 ステアリング %steeringUs µs スロットル %throttleUs µs"
+    //% blockId=modecar_drive block="RC出力 ステアリング %steeringUs µs スロットル %throttleUs µs"
     //% steeringUs.defl=1500 throttleUs.defl=1500
     export function drive(steeringUs: number, throttleUs: number) {
         if (!outputReady) return
