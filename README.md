@@ -60,3 +60,6 @@ RC出力は初期値1500 µs、指令範囲1000〜2000 µsです。最後の指�
 - [T-mini Plus 開発マニュアル](https://cdn.soselectronic.com/productdata/1f/ec/c83edf83/t-mini-plus.pdf)
 - [KittenBot IObit 説明書](https://kittenbot-doc-en.readthedocs.io/en/latest/shield/IObit/iobit.html)
 
+
+
+for PXT/microbit
