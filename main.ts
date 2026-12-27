@@ -84,7 +84,7 @@ namespace modecar {
         packet = []; expected = 0; started = false; lastScan = 0
         serial.redirect(tx, rx, BaudRate.BaudRate115200)
         serial.setBaudRate(<BaudRate>230400)
-        serial.setRxBufferSize(512)
+        serial.setRxBufferSize(200)
         let cmd = pins.createBuffer(2)
         cmd[0] = 0xa5; cmd[1] = 0x60
         serial.writeBuffer(cmd)
