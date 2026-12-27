@@ -27,6 +27,23 @@ enum ModeCarBinValue {
     Average
 }
 
+enum ModeCarScanRate {
+    //% block="6 Hz"
+    Six = 6,
+    //% block="7 Hz"
+    Seven = 7,
+    //% block="8 Hz"
+    Eight = 8,
+    //% block="9 Hz"
+    Nine = 9,
+    //% block="10 Hz"
+    Ten = 10,
+    //% block="11 Hz"
+    Eleven = 11,
+    //% block="12 Hz"
+    Twelve = 12
+}
+
 /** T-mini Plus lidar and RC outputs. */
 //% color=#267c91 icon="\uf1b9" block="ModeCar"
 namespace modecar {
@@ -53,6 +70,7 @@ namespace modecar {
     let lastCommand = 0
     let receiverRunning = false
     let watchdogRunning = false
+    let confirmedScanRate = 0
 
     function clearBins() {
         for (let i = 0; i < binCount; i++) {
@@ -149,21 +167,82 @@ namespace modecar {
             expected = 0
         }
     }
-    /** P13/P14、16分割、2周、Bin内の最小値で開始する。 */
+    function sendCommand(code: number) {
+        let command = pins.createBuffer(2)
+        command[0] = 0xa5
+        command[1] = code
+        serial.writeBuffer(command)
+    }
+
+    // Configuration replies: A5 5A, four-byte single response, type 04.
+    // The payload is a little-endian frequency in hundredths of a hertz.
+    function readRateReply(command: number): number {
+        let header = [0xa5, 0x5a, 0x04, 0, 0, 0, 0x04]
+        let matched = 0
+        let payloadBytes = 0
+        let rate = 0
+        let began = input.runningTime()
+        sendCommand(command)
+
+        while (input.runningTime() - began < 350) {
+            let data = serial.readBuffer(0)
+            for (let i = 0; i < data.length; i++) {
+                let value = data[i]
+                if (matched < header.length) {
+                    if (value == header[matched]) matched++
+                    else matched = value == 0xa5 ? 1 : 0
+                } else {
+                    rate += value * (1 << (8 * payloadBytes))
+                    payloadBytes++
+                    if (payloadBytes == 4) {
+                        return rate >= 600 && rate <= 1200 ? rate : 0
+                    }
+                }
+            }
+            basic.pause(5)
+        }
+        return 0
+    }
+
+    function configureRate(scanRate: ModeCarScanRate): number {
+        // A micro:bit reset can leave the LiDAR scanning.
+        sendCommand(0x65)
+        basic.pause(200)
+        serial.readBuffer(0)
+
+        let target = Math.constrain(scanRate, 6, 12) * 100
+        let current = readRateReply(0x0d)
+        for (let attempt = 0; attempt < 16 && current > 0; attempt++) {
+            let difference = target - current
+            if (difference == 0) return current / 100
+            if (Math.abs(difference) < 10) return 0
+
+            let command = difference > 0 ? 0x09 : 0x0a
+            if (Math.abs(difference) >= 100) {
+                command = difference > 0 ? 0x0b : 0x0c
+            }
+            let nextRate = readRateReply(command)
+            if (nextRate == 0 || Math.abs(target - nextRate) >= Math.abs(difference)) return 0
+            current = nextRate
+        }
+        return current == target ? current / 100 : 0
+    }
+
+    /** P13/P14、12 Hz、16分割、2周、Bin内の最小値で開始する。 */
     //% blockId=modecar_start_simple block="LiDAR開始" weight=100
     export function start() {
         startWithSettings(SerialPin.P13, SerialPin.P14, ModeCarBinCount.Sixteen,
-            ModeCarWindow.Two, ModeCarBinValue.Minimum)
+            ModeCarWindow.Two, ModeCarBinValue.Minimum, ModeCarScanRate.Twelve)
     }
 
     /** 正面0°でLiDARを開始する。 */
     //% blockId=modecar_start_configured
-    //% block="LiDAR設定して開始 TX %tx RX %rx 分割数 %bins 時間窓 %window Bin内の採用値 %value"
+    //% block="LiDAR設定して開始 TX %tx RX %rx 分割数 %bins 時間窓 %window Bin内の採用値 %value スキャン周波数 %scanRate"
     //% tx.defl=SerialPin.P13 rx.defl=SerialPin.P14
     //% bins.defl=ModeCarBinCount.Sixteen window.defl=ModeCarWindow.Two
-    //% value.defl=ModeCarBinValue.Minimum weight=95
+    //% value.defl=ModeCarBinValue.Minimum scanRate.defl=ModeCarScanRate.Twelve weight=95
     export function startWithSettings(tx: SerialPin, rx: SerialPin, bins: ModeCarBinCount,
-        window: ModeCarWindow, value: ModeCarBinValue) {
+        window: ModeCarWindow, value: ModeCarBinValue, scanRate: ModeCarScanRate = ModeCarScanRate.Twelve) {
         if (receiverRunning || tx == rx) return
         receiverRunning = true
         binCount = bins == ModeCarBinCount.Eight ? 8 : 16
@@ -174,9 +253,8 @@ namespace modecar {
         serial.redirect(tx, rx, BaudRate.BaudRate115200)
         serial.setBaudRate(<BaudRate>230400)
         serial.setRxBufferSize(200)
-        let cmd = pins.createBuffer(2)
-        cmd[0] = 0xa5; cmd[1] = 0x60
-        serial.writeBuffer(cmd)
+        confirmedScanRate = configureRate(scanRate)
+        sendCommand(0x60)
         control.inBackground(function () {
             while (true) {
                 let data = serial.readBuffer(0)
@@ -185,6 +263,12 @@ namespace modecar {
             }
         })
     }
+    /** 起動時に設定応答で確認できた周波数を返す。未確認なら0。 */
+    //% blockId=modecar_confirmed_scan_rate block="LiDARの確認済み設定周波数 Hz"
+    export function configuredScanRate(): number {
+        return confirmedScanRate
+    }
+
     function validBinNumber(bin: number): boolean {
         return bin > -binCount / 2 && bin <= binCount / 2 && bin == Math.floor(bin)
     }
