@@ -299,6 +299,14 @@ namespace modecar {
         return Math.round(10000 * turnIntervals.length / intervalTotal) / 10
     }
 
+    /** LiDAR開始の後に、設定Hzと実測Hzを順にLEDで表示する。 */
+    //% blockId=modecar_show_startup_rates block="LiDARの設定Hzと実測Hzを順に表示" weight=87
+    export function showStartupScanRates() {
+        basic.showNumber(configuredScanRate())
+        basic.pause(2000)
+        basic.showNumber(measuredScanRate())
+    }
+
     /** 測定値を保存してスキャンを停止し、USBコンソールに1回出力する。再開はリセット。 */
     //% blockId=modecar_stop_and_report_rate block="LiDARを停止して実測周波数をUSBに出力" weight=65
     export function stopAndReportScanRate() {
