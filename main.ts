@@ -39,7 +39,7 @@ namespace modecar {
     const rangeMax = 12000
     let binCount = 16
     let binWidth = 22.5
-    let depth = 4
+    let depth = 2
     let mode = ModeCarBinValue.Minimum
     let counts: number[] = []
     let history: number[] = []
@@ -149,18 +149,18 @@ namespace modecar {
             expected = 0
         }
     }
-    /** P13/P14、16分割、4周、Bin内の最小値で開始する。 */
+    /** P13/P14、16分割、2周、Bin内の最小値で開始する。 */
     //% blockId=modecar_start_simple block="LiDAR開始" weight=100
     export function start() {
         startWithSettings(SerialPin.P13, SerialPin.P14, ModeCarBinCount.Sixteen,
-            ModeCarWindow.Four, ModeCarBinValue.Minimum)
+            ModeCarWindow.Two, ModeCarBinValue.Minimum)
     }
 
     /** 正面0°でLiDARを開始する。 */
     //% blockId=modecar_start_configured
     //% block="LiDAR設定して開始 TX %tx RX %rx 分割数 %bins 時間窓 %window Bin内の採用値 %value"
     //% tx.defl=SerialPin.P13 rx.defl=SerialPin.P14
-    //% bins.defl=ModeCarBinCount.Sixteen window.defl=ModeCarWindow.Four
+    //% bins.defl=ModeCarBinCount.Sixteen window.defl=ModeCarWindow.Two
     //% value.defl=ModeCarBinValue.Minimum weight=95
     export function startWithSettings(tx: SerialPin, rx: SerialPin, bins: ModeCarBinCount,
         window: ModeCarWindow, value: ModeCarBinValue) {
